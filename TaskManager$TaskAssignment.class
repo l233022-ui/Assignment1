@@ -1,0 +1,10 @@
+// Source code is decompiled from a .class file using FernFlower decompiler (from Intellij IDEA).
+public class TaskManager$TaskAssignment {
+   public final int activityId;
+   public final int percentage;
+
+   public TaskManager$TaskAssignment(int var1, int var2) {
+      this.activityId = var1;
+      this.percentage = var2;
+   }
+}

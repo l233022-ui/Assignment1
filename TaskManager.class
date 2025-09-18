@@ -1,0 +1,386 @@
+// Source code is decompiled from a .class file using FernFlower decompiler (from Intellij IDEA).
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.io.Reader;
+import java.io.StringReader;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class TaskManager {
+   public TaskManager() {
+   }
+
+   public static void main(String[] var0) throws Exception {
+      Map var1;
+      Map var2;
+      if (var0.length >= 2) {
+         FileReader var3 = new FileReader(var0[0]);
+
+         try {
+            var1 = loadActivities(var3);
+         } catch (Throwable var11) {
+            try {
+               var3.close();
+            } catch (Throwable var9) {
+               var11.addSuppressed(var9);
+            }
+
+            throw var11;
+         }
+
+         var3.close();
+         var3 = new FileReader(var0[1]);
+
+         try {
+            var2 = loadTeamMembers(var3);
+         } catch (Throwable var10) {
+            try {
+               var3.close();
+            } catch (Throwable var8) {
+               var10.addSuppressed(var8);
+            }
+
+            throw var10;
+         }
+
+         var3.close();
+      } else {
+         String var12 = "1, Research phase, 20250915+0800, 20251010+1800\n2, Content development, 20251013+0800, 20251031+1159, 1\n3, Infra planning, 20251013+0800, 20251017+1800, 1\n4, Infra setup & testing, 20251017+0800, 20251031+1800, 3\n5, Deployment, 20251103+0900, 20251215+1700, 2, 4\n";
+         String var4 = "Ahmed, 1:50, 3:100, 4:100, 5:50\nAyesha, 1:50, 2:50\nMariyam, 1:100, 2:100, 5:100\n";
+         var1 = loadActivities(new StringReader(var12));
+         var2 = loadTeamMembers(new StringReader(var4));
+      }
+
+      System.out.println("Loaded Activities:");
+      var1.values().stream().sorted(Comparator.comparingInt((var0x) -> {
+         return var0x.id;
+      })).forEach((var0x) -> {
+         System.out.printf("  %d: %s (%.2f hrs)\n", var0x.id, var0x.name, var0x.getDurationHours());
+      });
+      System.out.println();
+      TaskManager$ProjectAnalysis var13 = evaluateCriticalPath(var1);
+      List var14 = extractCriticalPath(var13);
+      System.out.println("Expected Completion Time (UTC): " + String.valueOf(var13.projectDeadline));
+      PrintStream var10000 = System.out;
+      Stream var10001 = var14.stream().map(String::valueOf);
+      var10000.println("Critical Path (task IDs): " + (String)var10001.collect(Collectors.joining(" -> ")));
+      System.out.println();
+      List var5 = detectDependencyOverlaps(var1);
+      if (var5.isEmpty()) {
+         System.out.println("No dependency-start violations detected.");
+      } else {
+         System.out.println("Dependency violations detected (TaskID -> DependencyID):");
+         Iterator var6 = var5.iterator();
+
+         while(var6.hasNext()) {
+            int[] var7 = (int[])var6.next();
+            System.out.printf("  %d starts before %d ends\n", var7[0], var7[1]);
+         }
+      }
+
+      System.out.println();
+      Map var15 = calculateTeamEfforts(var1, var2);
+      System.out.println("Total Hours by Team Member:");
+      var15.forEach((var0x, var1x) -> {
+         System.out.printf("  %s : %.2f hrs\n", var0x, var1x);
+      });
+      System.out.println();
+      byte var16 = 3;
+      System.out.println("Assigned Team for Task " + var16 + ": " + String.join(", ", getTeamForTask(var16, var2)));
+   }
+
+   private static Instant parseDateTime(String var0) {
+      int var1 = Math.max(var0.lastIndexOf(43), var0.lastIndexOf(45));
+      if (var1 <= 7) {
+         throw new IllegalArgumentException("Invalid timestamp: " + var0);
+      } else {
+         String var2 = var0.substring(0, var1);
+         String var3 = var0.substring(var1);
+         if (var3.length() == 5) {
+            String var10000 = var3.substring(0, 3);
+            var3 = var10000 + ":" + var3.substring(3);
+         }
+
+         String var4 = var2.substring(0, 4);
+         String var5 = var2.substring(4, 6);
+         String var6 = var2.substring(6, 8);
+         String var7 = var2.length() >= 10 ? var2.substring(8, 10) : "00";
+         String var8 = var2.length() == 12 ? var2.substring(10, 12) : "00";
+         String var9 = String.format("%s-%s-%sT%s:%s:00%s", var4, var5, var6, var7, var8, var3);
+         return OffsetDateTime.parse(var9).toInstant();
+      }
+   }
+
+   private static Map<Integer, TaskManager$Activity> loadActivities(Reader var0) throws IOException {
+      BufferedReader var1 = new BufferedReader(var0);
+      HashMap var2 = new HashMap();
+
+      while(true) {
+         String[] var4;
+         do {
+            String var3;
+            do {
+               if ((var3 = var1.readLine()) == null) {
+                  return var2;
+               }
+            } while(var3.trim().isEmpty());
+
+            var4 = (String[])Arrays.stream(var3.split(",")).map(String::trim).toArray((var0x) -> {
+               return new String[var0x];
+            });
+         } while(var4.length < 4);
+
+         int var5 = Integer.parseInt(var4[0]);
+         String var6 = var4[1];
+         Instant var7 = parseDateTime(var4[2]);
+         Instant var8 = parseDateTime(var4[3]);
+         TaskManager$Activity var9 = new TaskManager$Activity(var5, var6, var7, var8);
+
+         for(int var10 = 4; var10 < var4.length; ++var10) {
+            String[] var11 = var4[var10].split("\\s+");
+            int var12 = var11.length;
+
+            for(int var13 = 0; var13 < var12; ++var13) {
+               String var14 = var11[var13];
+               if (!var14.isEmpty()) {
+                  var9.prerequisites.add(Integer.parseInt(var14));
+               }
+            }
+         }
+
+         var2.put(var5, var9);
+      }
+   }
+
+   private static Map<String, TaskManager$TeamMember> loadTeamMembers(Reader var0) throws IOException {
+      BufferedReader var1 = new BufferedReader(var0);
+      LinkedHashMap var2 = new LinkedHashMap();
+
+      while(true) {
+         String[] var4;
+         do {
+            String var3;
+            do {
+               if ((var3 = var1.readLine()) == null) {
+                  return var2;
+               }
+            } while(var3.trim().isEmpty());
+
+            var4 = (String[])Arrays.stream(var3.split(",")).map(String::trim).toArray((var0x) -> {
+               return new String[var0x];
+            });
+         } while(var4.length < 2);
+
+         TaskManager$TeamMember var5 = new TaskManager$TeamMember(var4[0]);
+
+         for(int var6 = 1; var6 < var4.length; ++var6) {
+            String[] var7 = var4[var6].split(":");
+            if (var7.length == 2) {
+               int var8 = Integer.parseInt(var7[0]);
+               int var9 = Integer.parseInt(var7[1]);
+               var5.assignments.add(new TaskManager$TaskAssignment(var8, var9));
+            }
+         }
+
+         var2.put(var5.fullName, var5);
+      }
+   }
+
+   public static TaskManager$ProjectAnalysis evaluateCriticalPath(Map<Integer, TaskManager$Activity> var0) {
+      HashMap var1 = new HashMap();
+      HashMap var2 = new HashMap();
+      Iterator var3 = var0.keySet().iterator();
+
+      while(var3.hasNext()) {
+         int var4 = (Integer)var3.next();
+         var1.putIfAbsent(var4, new ArrayList());
+         var2.put(var4, 0);
+      }
+
+      var3 = var0.values().iterator();
+
+      while(var3.hasNext()) {
+         TaskManager$Activity var16 = (TaskManager$Activity)var3.next();
+         Iterator var5 = var16.prerequisites.iterator();
+
+         while(var5.hasNext()) {
+            int var6 = (Integer)var5.next();
+            ((List)var1.get(var6)).add(var16.id);
+            var2.put(var16.id, (Integer)var2.getOrDefault(var16.id, 0) + 1);
+         }
+      }
+
+      ArrayDeque var15 = new ArrayDeque();
+      Iterator var17 = var2.entrySet().iterator();
+
+      while(var17.hasNext()) {
+         Map.Entry var19 = (Map.Entry)var17.next();
+         if ((Integer)var19.getValue() == 0) {
+            var15.add((Integer)var19.getKey());
+         }
+      }
+
+      ArrayList var18 = new ArrayList();
+
+      int var7;
+      Iterator var22;
+      while(!var15.isEmpty()) {
+         int var20 = (Integer)var15.poll();
+         var18.add(var20);
+         var22 = ((List)var1.getOrDefault(var20, Collections.emptyList())).iterator();
+
+         while(var22.hasNext()) {
+            var7 = (Integer)var22.next();
+            var2.put(var7, (Integer)var2.get(var7) - 1);
+            if ((Integer)var2.get(var7) == 0) {
+               var15.add(var7);
+            }
+         }
+      }
+
+      if (var18.size() != var0.size()) {
+         throw new IllegalStateException("Cycle detected in task dependencies!");
+      } else {
+         TaskManager$ProjectAnalysis var21 = new TaskManager$ProjectAnalysis();
+         var22 = var0.values().iterator();
+
+         while(var22.hasNext()) {
+            TaskManager$Activity var23 = (TaskManager$Activity)var22.next();
+            var21.earliestStartMap.put(var23.id, var23.startTime);
+            var21.backtrack.put(var23.id, -1);
+         }
+
+         var22 = var18.iterator();
+
+         Instant var10;
+         Instant var11;
+         while(var22.hasNext()) {
+            var7 = (Integer)var22.next();
+            TaskManager$Activity var8 = (TaskManager$Activity)var0.get(var7);
+            Instant var9 = (Instant)var21.earliestStartMap.get(var7);
+            var10 = var9.isBefore(var8.startTime) ? var8.startTime : var9;
+            var11 = var10.plusMillis(Duration.between(var8.startTime, var8.endTime).toMillis());
+            Iterator var12 = ((List)var1.getOrDefault(var7, Collections.emptyList())).iterator();
+
+            while(var12.hasNext()) {
+               int var13 = (Integer)var12.next();
+               Instant var14 = (Instant)var21.earliestStartMap.get(var13);
+               if (var11.isAfter(var14)) {
+                  var21.earliestStartMap.put(var13, var11);
+                  var21.backtrack.put(var13, var7);
+               }
+            }
+         }
+
+         Instant var24 = Instant.EPOCH;
+         var7 = -1;
+         Iterator var25 = var0.values().iterator();
+
+         while(var25.hasNext()) {
+            TaskManager$Activity var26 = (TaskManager$Activity)var25.next();
+            var10 = (Instant)var21.earliestStartMap.get(var26.id);
+            var11 = var10.isBefore(var26.startTime) ? var26.startTime : var10;
+            Instant var27 = var11.plusMillis(Duration.between(var26.startTime, var26.endTime).toMillis());
+            if (var27.isAfter(var24)) {
+               var24 = var27;
+               var7 = var26.id;
+            }
+         }
+
+         var21.projectDeadline = var24;
+         var21.finalTaskId = var7;
+         return var21;
+      }
+   }
+
+   public static List<Integer> extractCriticalPath(TaskManager$ProjectAnalysis var0) {
+      ArrayList var1 = new ArrayList();
+
+      for(int var2 = var0.finalTaskId; var2 != -1; var2 = (Integer)var0.backtrack.getOrDefault(var2, -1)) {
+         var1.add(var2);
+      }
+
+      Collections.reverse(var1);
+      return var1;
+   }
+
+   public static List<int[]> detectDependencyOverlaps(Map<Integer, TaskManager$Activity> var0) {
+      ArrayList var1 = new ArrayList();
+      Iterator var2 = var0.values().iterator();
+
+      while(var2.hasNext()) {
+         TaskManager$Activity var3 = (TaskManager$Activity)var2.next();
+         Iterator var4 = var3.prerequisites.iterator();
+
+         while(var4.hasNext()) {
+            int var5 = (Integer)var4.next();
+            TaskManager$Activity var6 = (TaskManager$Activity)var0.get(var5);
+            if (var3.startTime.isBefore(var6.endTime)) {
+               var1.add(new int[]{var3.id, var5});
+            }
+         }
+      }
+
+      return var1;
+   }
+
+   public static List<String> getTeamForTask(int var0, Map<String, TaskManager$TeamMember> var1) {
+      ArrayList var2 = new ArrayList();
+      Iterator var3 = var1.values().iterator();
+
+      while(true) {
+         while(var3.hasNext()) {
+            TaskManager$TeamMember var4 = (TaskManager$TeamMember)var3.next();
+            Iterator var5 = var4.assignments.iterator();
+
+            while(var5.hasNext()) {
+               TaskManager$TaskAssignment var6 = (TaskManager$TaskAssignment)var5.next();
+               if (var6.activityId == var0 && var6.percentage > 0) {
+                  var2.add(var4.fullName);
+                  break;
+               }
+            }
+         }
+
+         return var2;
+      }
+   }
+
+   public static Map<String, Double> calculateTeamEfforts(Map<Integer, TaskManager$Activity> var0, Map<String, TaskManager$TeamMember> var1) {
+      LinkedHashMap var2 = new LinkedHashMap();
+      Iterator var3 = var1.values().iterator();
+
+      while(var3.hasNext()) {
+         TaskManager$TeamMember var4 = (TaskManager$TeamMember)var3.next();
+         double var5 = 0.0;
+         Iterator var7 = var4.assignments.iterator();
+
+         while(var7.hasNext()) {
+            TaskManager$TaskAssignment var8 = (TaskManager$TaskAssignment)var7.next();
+            TaskManager$Activity var9 = (TaskManager$Activity)var0.get(var8.activityId);
+            if (var9 != null) {
+               var5 += var9.getDurationHours() * ((double)var8.percentage / 100.0);
+            }
+         }
+
+         var2.put(var4.fullName, var5);
+      }
+
+      return var2;
+   }
+}

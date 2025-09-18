@@ -1,0 +1,24 @@
+// Source code is decompiled from a .class file using FernFlower decompiler (from Intellij IDEA).
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+public class TaskManager$Activity {
+   public final int id;
+   public final String name;
+   public final Instant startTime;
+   public final Instant endTime;
+   public final List<Integer> prerequisites = new ArrayList();
+
+   public TaskManager$Activity(int var1, String var2, Instant var3, Instant var4) {
+      this.id = var1;
+      this.name = var2;
+      this.startTime = var3;
+      this.endTime = var4;
+   }
+
+   public double getDurationHours() {
+      return (double)Duration.between(this.startTime, this.endTime).toMillis() / 3600000.0;
+   }
+}

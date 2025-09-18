@@ -1,0 +1,14 @@
+// Source code is decompiled from a .class file using FernFlower decompiler (from Intellij IDEA).
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+
+public class TaskManager$ProjectAnalysis {
+   public final Map<Integer, Instant> earliestStartMap = new HashMap();
+   public final Map<Integer, Integer> backtrack = new HashMap();
+   public Instant projectDeadline = null;
+   public int finalTaskId = -1;
+
+   public TaskManager$ProjectAnalysis() {
+   }
+}
